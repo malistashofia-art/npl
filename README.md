@@ -1,1 +1,0 @@
-tturunan npl
