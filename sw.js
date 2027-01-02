@@ -1,4 +1,4 @@
-const CACHE_NAME = "eps-topik-hub-2024-v30";
+const CACHE_NAME = "eps-topik-hub-2024-v31";
 const CORE_ASSETS = [
   "./",
   "./index.html",

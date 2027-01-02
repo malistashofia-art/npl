@@ -10754,6 +10754,7 @@ async function translateJemahText(rawText, sourceLang, targetLang) {
 
     try {
       // 1. Primary path: Gemini API via GAS Proxy (zero exposed API key)
+      let gasFallbackNotice = "";
       if (getEffectiveJemahGasUrl()) {
         try {
           const gasRes = await callJemahGasTranslate({ text: srcText, direction, politeness });
@@ -10763,22 +10764,31 @@ async function translateJemahText(rawText, sourceLang, targetLang) {
           return;
         } catch (gasErr) {
           const code = (gasErr && gasErr.code) || "";
+          const rawMsg = (gasErr && gasErr.message) ? String(gasErr.message).trim() : "";
+          try { console.warn("[Jemah AI Proxy]", code, rawMsg); } catch (e) {}
           if (code === "RATE_LIMIT") {
-            showToast("Limit Gemini API tercapai (429) — beralih ke mode cadangan.");
+            gasFallbackNotice = "Mode cadangan aktif — Limit Gemini API (429) tercapai sementara.";
           } else if (code === "TIMEOUT") {
-            showToast("Proxy AI timeout — beralih ke mode cadangan.");
+            gasFallbackNotice = "Mode cadangan aktif — Proxy GAS timeout (>15 detik).";
           } else if (code === "OFFLINE") {
             showToast("Offline — tidak bisa menghubungi Proxy AI.");
             throw gasErr;
+          } else if (code === "UNAUTHORIZED") {
+            gasFallbackNotice = "Mode cadangan aktif — App Secret tidak cocok dengan APP_SECRET di GAS.";
+          } else if (code === "NO_API_KEY") {
+            gasFallbackNotice = "Mode cadangan aktif — GEMINI_API_KEY belum terisi di Script Properties GAS.";
           } else {
-            showToast("Proxy AI sedang sibuk — beralih ke mode cadangan.");
+            const detail = rawMsg ? (code ? (code + ": " + rawMsg) : rawMsg) : (code || "Proxy tidak merespons");
+            gasFallbackNotice = "Mode cadangan aktif — " + detail.slice(0, 180);
           }
         }
+      } else {
+        gasFallbackNotice = "Mode cadangan aktif — URL Web App GAS belum diisi & Cloud Sync belum aktif.";
       }
 
       // 2. Resilient fallback: browser translator + Extra-Content Guard (preserves user draft)
       _jemahActiveDraftAi = null;
-      renderJemahAiInfoBanner(null);
+      renderJemahAiInfoBanner(gasFallbackNotice ? { collocationNote: gasFallbackNotice } : null);
       let result = await translateJemahText(srcText, isIdToKr ? "id" : "ko", isIdToKr ? "ko" : "id");
       if (isIdToKr) {
         result = normalizeToEpsPoliteKorean(result);
