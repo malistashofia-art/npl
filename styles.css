@@ -6924,7 +6924,22 @@ body.app-entering .main > section:not(.chapter-header) {
 .tl-eojeol-group {
   display: inline-flex;
   align-items: baseline;
-  gap: 2px;
+  gap: 0;
+}
+.tl-eojeol-group .tl-wchip:not(:last-child) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  padding-right: 1px;
+}
+.tl-eojeol-group .tl-wchip:not(:first-child) {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  padding-left: 1px;
+}
+.tl-missing-gloss-chip {
+  border-style: dashed;
+  border-color: currentColor;
+  font-style: italic;
 }
 .tl-wchip.is-part {
   padding: 2px 6px;
@@ -7233,4 +7248,101 @@ body.app-entering .main > section:not(.chapter-header) {
   gap: 8px;
   padding: 12px 18px;
   border-top: 1px solid var(--border);
+}
+
+/* ================= JEMAH MODE ISOLATION & ACTION VISIBILITY (v28) ================= */
+body.jemah-mode-active .sidebar,
+body.jemah-mode-active .sidebar-resizer,
+body.jemah-mode-active .drawer-overlay,
+body.jemah-mode-active .tabs-shell,
+body.jemah-mode-active .chapter-header {
+  display: none !important;
+}
+body.jemah-mode-active .main {
+  max-width: 960px;
+  margin: 0 auto;
+  width: 100%;
+}
+.translet-form-actions[hidden],
+.translet-form-actions button[hidden],
+#transletSaveBtn[hidden],
+#transletCancelEditBtn[hidden] {
+  display: none !important;
+}
+
+/* ================= JEMAH V30: GEMINI GAS PROXY UI (ZERO BLUR, ZERO COLOR PALETTE CHANGE) ================= */
+.translet-top-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.translet-polite-select {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+.jemah-ai-config {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.jemah-ai-config[hidden] {
+  display: none !important;
+}
+.jemah-ai-config-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 10px;
+}
+@media (max-width: 720px) {
+  .jemah-ai-config-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.jemah-ai-config-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.jemah-ai-status-note {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.translet-ai-info-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.translet-ai-info-box[hidden],
+.translet-ai-corrected[hidden],
+.translet-ai-note[hidden] {
+  display: none !important;
+}
+.translet-ai-corrected {
+  font-weight: 700;
+  color: var(--primary);
+}
+.translet-ai-note {
+  color: var(--text-muted);
 }

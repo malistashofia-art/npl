@@ -6378,25 +6378,7 @@ async function switchMode(mode, skipExamConfirm = false) {
   stopAllAudio();
   if (mode !== "translet") window._lastStudyMode = mode;
   state.mode = mode;
-  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
-  const trPill = document.getElementById("transletPill");
-  if (trPill) {
-    trPill.classList.toggle("active", mode === "translet");
-    if (mode !== "translet") trPill.blur();
-  }
-  const chHead = document.querySelector(".chapter-header");
-  if (chHead) chHead.style.display = mode === "translet" ? "none" : "";
-  const tabsShell = document.querySelector(".tabs-shell");
-  if (tabsShell) tabsShell.style.display = mode === "translet" ? "none" : "";
-  if (typeof updateTabGlassLens === "function") updateTabGlassLens(true);
-  updateSidebarUbtBtn();
-  ["modeFlashcard", "modeQuiz", "modeTyping", "modeSentences", "modeGrammar", "modeList", "modeExam", "modeUbt", "modeTranslet"].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.style.display = "none";
-  });
-  const mapId = { flashcard: "modeFlashcard", quiz: "modeQuiz", typing: "modeTyping", sentences: "modeSentences", grammar: "modeGrammar", list: "modeList", exam: "modeExam", ubt: "modeUbt", translet: "modeTranslet" };
-  const targetModeEl = document.getElementById(mapId[mode]);
-  if (targetModeEl) targetModeEl.style.display = mode === "translet" ? "flex" : "block";
+  syncAppModeState(mode);
   if (mode === "flashcard") renderFlashcard();
   if (mode === "quiz") startQuiz();
   if (mode === "typing") startTyping();
@@ -6413,6 +6395,65 @@ async function switchMode(mode, skipExamConfirm = false) {
   if (mode === "ubt") { if (ubtSession) setUbtSubView("sim"); else if (ubtSubView === "drill") setUbtSubView("drill"); else if (ubtSubView === "comp") setUbtSubView("comp"); else setUbtSubView("sim"); }
   if (mode === "translet" && typeof renderTransletView === "function") renderTransletView();
 }
+function syncAppModeState(mode) {
+  const isJemah = mode === "translet";
+  if (document.body) {
+    document.body.dataset.mode = mode;
+    document.body.classList.toggle("jemah-mode-active", isJemah);
+  }
+  document.querySelectorAll(".tab-btn").forEach(b => {
+    const isActive = !isJemah && b.dataset.mode === mode;
+    b.classList.toggle("active", isActive);
+    b.setAttribute("aria-selected", isActive ? "true" : "false");
+  });
+  const trPill = document.getElementById("transletPill");
+  if (trPill) {
+    trPill.classList.toggle("active", isJemah);
+    trPill.setAttribute("aria-pressed", isJemah ? "true" : "false");
+    if (!isJemah && typeof trPill.blur === "function") trPill.blur();
+  }
+  const sb = document.getElementById("sidebar");
+  const overlay = document.getElementById("drawerOverlay");
+  if (isJemah) {
+    if (sb) {
+      sb.classList.remove("open");
+      sb.setAttribute("aria-hidden", "true");
+    }
+    if (overlay) overlay.classList.remove("open");
+  } else if (sb) {
+    sb.setAttribute("aria-hidden", sidebarCollapsed && window.innerWidth > 900 ? "true" : "false");
+  }
+  const brandBtn = document.getElementById("brandLogoToggle");
+  if (brandBtn) {
+    brandBtn.setAttribute("aria-expanded", !isJemah && !sidebarCollapsed ? "true" : "false");
+  }
+  const chHead = document.querySelector(".chapter-header");
+  if (chHead) {
+    chHead.style.display = isJemah ? "none" : "";
+    chHead.setAttribute("aria-hidden", isJemah ? "true" : "false");
+  }
+  const tabsShell = document.querySelector(".tabs-shell");
+  if (tabsShell) {
+    tabsShell.style.display = isJemah ? "none" : "";
+    tabsShell.setAttribute("aria-hidden", isJemah ? "true" : "false");
+  }
+  if (!isJemah && typeof updateTabGlassLens === "function") updateTabGlassLens(true);
+  if (typeof updateSidebarUbtBtn === "function") updateSidebarUbtBtn();
+  const mapId = {
+    flashcard: "modeFlashcard", quiz: "modeQuiz", typing: "modeTyping",
+    sentences: "modeSentences", grammar: "modeGrammar", list: "modeList",
+    exam: "modeExam", ubt: "modeUbt", translet: "modeTranslet"
+  };
+  const activePanelId = mapId[mode] || "modeFlashcard";
+  Object.values(mapId).forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const isTarget = id === activePanelId;
+    el.style.display = isTarget ? (id === "modeTranslet" ? "flex" : "block") : "none";
+    el.setAttribute("aria-hidden", isTarget ? "false" : "true");
+  });
+}
+window.syncAppModeState = syncAppModeState;
 window.switchMode = switchMode;
 
 const SIDEBAR_UI_KEY = "eps_topik_sidebar_ui";
@@ -6550,6 +6591,10 @@ function applySidebarUI() {
 }
 
 function toggleSidebarPanel() {
+  if (state.mode === "translet") {
+    switchMode(window._lastStudyMode || "flashcard");
+    return;
+  }
   const sb = document.getElementById("sidebar");
   if (!sb) return;
 
@@ -6651,6 +6696,7 @@ function toggleSidebarPanel() {
 }
 
 function openDrawer() {
+  if (state.mode === "translet") return;
   document.getElementById("sidebar").classList.add("open");
   document.getElementById("drawerOverlay").classList.add("open");
   requestAnimationFrame(() => syncSidebarV10Pills(false));
@@ -6740,6 +6786,7 @@ loadSidebarUI();
     const dy = e.changedTouches[0].clientY - edgeStartY;
     edgeStartX = -1;
     if (dx > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+      if (state.mode === "translet") return;
       if (window.innerWidth <= 900) openDrawer();
       else if (sidebarCollapsed) {
         sidebarCollapsed = false;
@@ -8846,6 +8893,7 @@ const JEMAH_GLOSS_CACHE_KEY = "eps_topik_jemah_gloss_cache_v1";
 const TRANSLET_COLOR_COUNT = 12;
 
 let transletEditingId = null;
+let transletEditingSnapshot = null;
 let transletHideMeaning = false;
 let transletDraftOverrides = { kr: {}, id: {} }; // manual color index 0..11 or "neutral"
 let _jemahActiveGrammarBab = null;
@@ -8859,40 +8907,50 @@ function _normalizeOverrides(ov) {
   };
 }
 
+let _jemahMemoryItems = null;
+let _jemahMemoryGlossCache = {};
+
 function loadTransletItems() {
   try {
     const raw = localStorage.getItem(TRANSLET_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (e) {
-    return [];
-  }
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        _jemahMemoryItems = parsed;
+        return parsed;
+      }
+    }
+  } catch (e) {}
+  return Array.isArray(_jemahMemoryItems) ? _jemahMemoryItems.slice() : [];
 }
 
 function saveTransletItems(items, triggerSync = true) {
+  _jemahMemoryItems = Array.isArray(items) ? items.slice() : [];
   try {
-    localStorage.setItem(TRANSLET_STORAGE_KEY, JSON.stringify(items));
-    if (triggerSync && typeof scheduleCloudSync === "function") scheduleCloudSync();
+    localStorage.setItem(TRANSLET_STORAGE_KEY, JSON.stringify(_jemahMemoryItems));
   } catch (e) {}
+  if (triggerSync && typeof scheduleCloudSync === "function") scheduleCloudSync();
 }
 
 function loadJemahGlossCache() {
+  let lsObj = {};
   try {
     const raw = localStorage.getItem(JEMAH_GLOSS_CACHE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return (parsed && typeof parsed === "object" && !Array.isArray(parsed)) ? parsed : {};
-  } catch (e) {
-    return {};
-  }
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) lsObj = parsed;
+    }
+  } catch (e) {}
+  return Object.assign({}, _jemahMemoryGlossCache, lsObj);
 }
 
 function saveJemahGlossCache(cacheObj, triggerSync = true) {
+  const safeObj = (cacheObj && typeof cacheObj === "object" && !Array.isArray(cacheObj)) ? Object.assign({}, cacheObj) : {};
+  _jemahMemoryGlossCache = safeObj;
   try {
-    localStorage.setItem(JEMAH_GLOSS_CACHE_KEY, JSON.stringify(cacheObj || {}));
-    if (triggerSync && typeof scheduleCloudSync === "function") scheduleCloudSync();
+    localStorage.setItem(JEMAH_GLOSS_CACHE_KEY, JSON.stringify(safeObj));
   } catch (e) {}
+  if (triggerSync && typeof scheduleCloudSync === "function") scheduleCloudSync();
 }
 
 function mergeJemahGlossCache(entries, triggerSync = true) {
@@ -9175,7 +9233,7 @@ const _JEMAH_CORE_MAP = {
   "하다": ["lakukan", "melakukan"],
   "친구": ["teman", "sahabat"], "한국어": ["korea", "bahasa"], "한국": ["korea"], "인도네시아": ["indonesia"],
   "공부하": ["belajar"], "공부하다": ["belajar"], "공부": ["belajar"], "열심히": ["giat", "rajin", "sungguh"],
-  "먹": ["makan"], "먹다": ["makan"], "마시": ["minum"], "마시다": ["minum"],
+  "먹": ["makan"], "먹다": ["makan"], "마시": ["minum"], "마셔": ["minum"], "마시다": ["minum"], "술": ["alkohol", "miras", "bir", "arak", "soju"], "의자": ["kursi"],
   "가": ["pergi"], "가다": ["pergi"], "오": ["datang"], "오다": ["datang"],
   "살": ["tinggal", "hidup"], "살다": ["tinggal", "hidup"], "자": ["tidur"], "자다": ["tidur"],
   "보": ["lihat", "melihat", "tonton", "menonton"], "보다": ["lihat", "melihat", "menonton"],
@@ -9204,6 +9262,7 @@ const _JEMAH_FALLBACK_GLOSS = {
   "침실": "Kamar tidur",
   "한국어": "Bahasa Korea",
   "담요": "Selimut",
+  "술": "Alkohol",
   "덮다": "Menyelimuti / menutupi",
   "저": "Saya (sopan)",
   "나": "Aku (informal)",
@@ -9494,7 +9553,86 @@ function alignJemahWordColors(krSentence, idSentence, rawOverrides = null) {
     return "neutral";
   });
 
-  return { krGroups, krTokens, idWords, idColors };
+  // Conservation of Meaning (Zero Silent Token Drop): detect Korean content tokens absent from Indonesian row
+  const idVariantLists = idWords.map((w, iIdx) => {
+    const clean = w.toLowerCase().replace(/[^a-z0-9]/g, "");
+    return { clean, variants: indonesianStemVariants(w), colorKey: idColors[iIdx] };
+  });
+  const droppedCoreTokens = [];
+  for (let tIdx = 0; tIdx < krTokens.length; tIdx++) {
+    const tk = krTokens[tIdx];
+    if (tk.type !== "core") continue;
+    const exactSet = krExactSets[tIdx];
+    const stemSet = krStemSets[tIdx];
+    let covered = false;
+    for (const idv of idVariantLists) {
+      if (!idv.clean) continue;
+      const isDirectColorOwner = (idv.colorKey !== "neutral" && idv.colorKey === tk.colorKey);
+      if (exactSet.has(idv.clean) && (isDirectColorOwner || idv.clean.length >= 7)) { covered = true; break; }
+      if (isDirectColorOwner || idv.clean.length >= 7) {
+        for (const v of idv.variants) {
+          if (stemSet.has(v)) { covered = true; break; }
+          if (v.length >= 4) {
+            for (const kw of stemSet) {
+              if (kw.length >= 4 && (v.includes(kw) || kw.includes(v))) {
+                covered = true;
+                break;
+              }
+            }
+          }
+          if (covered) break;
+        }
+      }
+      if (covered) break;
+    }
+    if (!covered) {
+      const artiRaw = (tk.vocabInfo && tk.vocabInfo.arti) ? String(tk.vocabInfo.arti).trim() : "";
+      const primaryGloss = artiRaw
+        ? artiRaw.split(/[\/,;]/)[0].replace(/\([^)]*\)/g, "").trim().toLowerCase()
+        : "";
+      droppedCoreTokens.push({
+        tokIdx: tIdx,
+        text: tk.text,
+        lemma: (tk.vocabInfo && tk.vocabInfo.base) ? tk.vocabInfo.base : tk.text,
+        gloss: primaryGloss,
+        colorKey: tk.colorKey
+      });
+    }
+  }
+
+  return { krGroups, krTokens, idWords, idColors, droppedCoreTokens };
+}
+
+function detokenizeKoreanEojeol(krSentence) {
+  const groups = tokenizeKoreanSentence(krSentence);
+  return groups.map(parts => parts.map(p => p.text).join("")).join(" ").trim();
+}
+
+function normalizeIndonesianRegisterFromKorean(krSentence, idSentence, rawOverrides = null) {
+  const idStr = String(idSentence || "").trim();
+  if (!idStr) return "";
+  if (rawOverrides && rawOverrides.keepInformalRegister) return idStr;
+  const kr = String(krSentence || "").trim();
+  const hasPoliteJeo = /(?:^|\s)저(?:는|가|를|도|의|에게|한테)?(?:\s|$|[.,?!])|제가/.test(kr);
+  const hasInformalNa = /(?:^|\s)(?:나는|내가|나를|나도|나)(?:\s|$|[.,?!])/.test(kr);
+  if (hasPoliteJeo && !hasInformalNa) {
+    return idStr.replace(/\b(Aku|aku)\b/g, (m) => (m[0] === "A" ? "Saya" : "saya"));
+  }
+  return idStr;
+}
+
+function enforceJemahIdTranslationIntegrity(krSentence, idSentence) {
+  let out = normalizeIndonesianRegisterFromKorean(krSentence, idSentence);
+  const { droppedCoreTokens } = alignJemahWordColors(krSentence, out, null);
+  if (droppedCoreTokens && droppedCoreTokens.length > 0) {
+    const additions = droppedCoreTokens
+      .map(d => d.gloss || `[unmapped: ${d.text}]`)
+      .filter(Boolean);
+    if (additions.length) {
+      out = `${out} (${additions.join(", ")})`.trim();
+    }
+  }
+  return out;
 }
 
 function getMissingJemahLemmas(krSentence) {
@@ -9728,7 +9866,8 @@ function _getTokenGlossMeta(tk) {
 }
 
 function buildJemahAlignedHtml(krSentence, idSentence, rawOverrides = null, interactive = false) {
-  const { krGroups, krTokens, idWords, idColors } = alignJemahWordColors(krSentence, idSentence, rawOverrides);
+  const displayIdSentence = normalizeIndonesianRegisterFromKorean(krSentence, idSentence, rawOverrides);
+  const { krGroups, krTokens, idWords, idColors, droppedCoreTokens } = alignJemahWordColors(krSentence, displayIdSentence, rawOverrides);
 
   const krHtml = krGroups.map((parts) => {
     const chips = parts.map(pt => {
@@ -9763,7 +9902,25 @@ function buildJemahAlignedHtml(krSentence, idSentence, rawOverrides = null, inte
     return `<button type="button" class="tl-wchip id-chip tl-wchip-btn is-clickable-gloss ${cCls}" ${dataAttrs} title="Klik untuk sorot pasangan kata">${safe}</button>`;
   }).join(" ");
 
-  return { krHtml, idHtml };
+  let missingHtml = "";
+  if (droppedCoreTokens && droppedCoreTokens.length > 0 && idWords.length > 0) {
+    missingHtml = " " + droppedCoreTokens.map((d) => {
+      const hasGloss = Boolean(d.gloss);
+      const label = hasGloss ? `+ ${d.gloss}` : `[unmapped: ${d.text}]`;
+      const cKey = hasGloss ? d.colorKey : "neutral";
+      const cCls = cKey === "neutral" ? "wc-neutral" : `wc-${cKey}`;
+      const safeLabel = escapeHtml(label);
+      const safeKr = escapeHtml(d.text);
+      const safeLemma = escapeHtml(d.lemma);
+      const safeMeaning = escapeHtml(d.gloss || "Belum terpetakan di terjemahan baris");
+      const titleText = hasGloss
+        ? `Padanan "${safeKr}" ditambahkan otomatis dari Kosakata Baku agar tidak hilang`
+        : `Kata "${safeKr}" belum terpetakan di terjemahan baris`;
+      return `<button type="button" class="tl-wchip id-chip tl-wchip-btn tl-missing-gloss-chip is-clickable-gloss ${cCls}" data-side="id-missing" data-ckey="${cKey}" data-tok="${safeLabel}" data-lemma="${safeLemma}" data-meaning="${safeMeaning}" data-bab="Padanan Terjaga" data-unmapped="true" title="${titleText}">${safeLabel}</button>`;
+    }).join(" ");
+  }
+
+  return { krHtml, idHtml: (idHtml + missingHtml).trim(), droppedCoreTokens };
 }
 
 function buildGrammarBadgesHtml(krSentence) {
@@ -9865,6 +10022,87 @@ function openJemahGrammarModal(babNum, patternLabel = "") {
   modal.classList.add("open");
 }
 
+
+function _serializeOverridesForCompare(ov) {
+  const norm = _normalizeOverrides(ov);
+  const sortObj = (o) => Object.keys(o).sort().reduce((acc, k) => { acc[k] = o[k]; return acc; }, {});
+  return JSON.stringify({ kr: sortObj(norm.kr), id: sortObj(norm.id) });
+}
+
+function computeTransletActionState({ kr = "", idText = "", tag = "", overrides = null, editingId = null, snapshot = null } = {}) {
+  const krTrim = String(kr || "").trim();
+  const idTrim = String(idText || "").trim();
+  const tagTrim = String(tag || "").trim();
+  const ov = _normalizeOverrides(overrides);
+  const hasOverrides = Object.keys(ov.kr).length > 0 || Object.keys(ov.id).length > 0;
+  const hasAnyDraft = Boolean(krTrim || idTrim || tagTrim || hasOverrides);
+  const isValidPair = Boolean(krTrim && idTrim);
+  const isEditing = editingId !== null && editingId !== undefined && editingId !== "";
+
+  if (isEditing) {
+    const snap = snapshot || { kr: "", idText: "", tag: "", overridesJson: '{"kr":{},"id":{}}' };
+    const currOvJson = _serializeOverridesForCompare(ov);
+    const isDirty = (
+      krTrim !== snap.kr ||
+      idTrim !== snap.idText ||
+      tagTrim !== snap.tag ||
+      currOvJson !== snap.overridesJson
+    );
+    const canSave = isValidPair && isDirty;
+    return {
+      showContainer: true,
+      showSave: canSave,
+      saveDisabled: !canSave,
+      saveLabel: "Simpan Perubahan",
+      showCancel: true,
+      cancelLabel: "Batal Edit",
+      isDirty
+    };
+  }
+
+  const showSave = isValidPair;
+  const showCancel = hasAnyDraft;
+  return {
+    showContainer: showSave || showCancel,
+    showSave,
+    saveDisabled: !showSave,
+    saveLabel: "Simpan Kalimat",
+    showCancel,
+    cancelLabel: "Batal",
+    isDirty: hasAnyDraft
+  };
+}
+
+function syncTransletFormActions() {
+  const krInput = document.getElementById("transletKrInput");
+  const idInput = document.getElementById("transletIdInput");
+  const tagInput = document.getElementById("transletTagInput");
+  const actionsWrap = document.getElementById("transletFormActions") || document.querySelector(".translet-form-actions");
+  const saveBtn = document.getElementById("transletSaveBtn");
+  const cancelBtn = document.getElementById("transletCancelEditBtn");
+
+  const st = computeTransletActionState({
+    kr: krInput ? krInput.value : "",
+    idText: idInput ? idInput.value : "",
+    tag: tagInput ? tagInput.value : "",
+    overrides: transletDraftOverrides,
+    editingId: transletEditingId,
+    snapshot: transletEditingSnapshot
+  });
+
+  if (actionsWrap) actionsWrap.hidden = !st.showContainer;
+  if (saveBtn) {
+    saveBtn.hidden = !st.showSave;
+    saveBtn.disabled = st.saveDisabled;
+    saveBtn.textContent = st.saveLabel;
+  }
+  if (cancelBtn) {
+    cancelBtn.hidden = !st.showCancel;
+    cancelBtn.textContent = st.cancelLabel;
+  }
+  return st;
+}
+
 function renderTransletLivePreview() {
   const stage = document.getElementById("transletLivePreview");
   const idStage = document.getElementById("transletLiveIdPreview");
@@ -9886,6 +10124,7 @@ function renderTransletLivePreview() {
     if (idStage) idStage.innerHTML = "";
     if (gStage) gStage.innerHTML = "";
     if (vBox) { vBox.innerHTML = ""; vBox.hidden = true; }
+    syncTransletFormActions();
     return;
   }
 
@@ -9898,10 +10137,12 @@ function renderTransletLivePreview() {
     vBox.innerHTML = vHtml;
     vBox.hidden = !vHtml;
   }
+  syncTransletFormActions();
 }
 
 function resetTransletForm() {
   transletEditingId = null;
+  transletEditingSnapshot = null;
   transletDraftOverrides = { kr: {}, id: {} };
   const krInput = document.getElementById("transletKrInput");
   const idInput = document.getElementById("transletIdInput");
@@ -9915,6 +10156,8 @@ function resetTransletForm() {
   if (heading) heading.textContent = "Buat Kalimat Baru";
   if (saveBtn) saveBtn.textContent = "Simpan Kalimat";
   if (cancelBtn) cancelBtn.hidden = true;
+  _jemahActiveDraftAi = null;
+  renderJemahAiInfoBanner(null);
   hideJemahGlossPopover();
   renderTransletLivePreview();
 }
@@ -10055,6 +10298,245 @@ function renderTransletView() {
   renderTransletList();
 }
 
+
+/* ==================== JEMAH V30: GEMINI API VIA GAS PROXY + STRICT SCHEMA + FALLBACK ==================== */
+const JEMAH_AI_CONFIG_KEY = "eps_topik_jemah_ai_config_v1";
+const JEMAH_AI_CACHE_KEY = "eps_topik_jemah_ai_cache_v1";
+const JEMAH_GAS_TIMEOUT_MS = 15000;
+const JEMAH_MAX_INPUT_LEN = 300;
+
+let _jemahMemoryAiConfig = { gasUrl: "", secret: "", politeness: "haeyo" };
+let _jemahMemoryAiCache = {};
+let _jemahActiveDraftAi = null;
+let _jemahTranslateInFlight = false;
+
+function loadJemahAiConfig() {
+  let ls = {};
+  try {
+    const raw = localStorage.getItem(JEMAH_AI_CONFIG_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") ls = parsed;
+    }
+  } catch (e) {}
+  return Object.assign({ gasUrl: "", secret: "", politeness: "haeyo" }, _jemahMemoryAiConfig, ls);
+}
+
+function saveJemahAiConfig(cfg) {
+  const safe = {
+    gasUrl: String((cfg && cfg.gasUrl) || "").trim(),
+    secret: String((cfg && cfg.secret) || "").trim(),
+    politeness: (cfg && cfg.politeness === "hapsyo") ? "hapsyo" : "haeyo"
+  };
+  _jemahMemoryAiConfig = safe;
+  try {
+    localStorage.setItem(JEMAH_AI_CONFIG_KEY, JSON.stringify(safe));
+  } catch (e) {}
+  return safe;
+}
+
+function getEffectiveJemahGasUrl() {
+  const cfg = loadJemahAiConfig();
+  if (cfg.gasUrl) return cfg.gasUrl;
+  if (typeof state !== "undefined" && state && state.cloudUrl) return String(state.cloudUrl).trim();
+  return "";
+}
+
+function _aiCacheKey(direction, politeness, text) {
+  return `${direction}|${politeness}|${String(text || "").trim().toLowerCase()}`;
+}
+
+function loadJemahAiCache() {
+  let ls = {};
+  try {
+    const raw = localStorage.getItem(JEMAH_AI_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) ls = parsed;
+    }
+  } catch (e) {}
+  return Object.assign({}, _jemahMemoryAiCache, ls);
+}
+
+function saveJemahAiCacheEntry(key, dataObj) {
+  const all = loadJemahAiCache();
+  all[key] = { data: dataObj, savedAt: Date.now() };
+  // Cap cache at 120 entries (FIFO prune)
+  const keys = Object.keys(all);
+  if (keys.length > 120) {
+    keys.sort((a, b) => ((all[a] && all[a].savedAt) || 0) - ((all[b] && all[b].savedAt) || 0));
+    keys.slice(0, keys.length - 120).forEach(k => delete all[k]);
+  }
+  _jemahMemoryAiCache = all;
+  try {
+    localStorage.setItem(JEMAH_AI_CACHE_KEY, JSON.stringify(all));
+  } catch (e) {}
+}
+
+function validateJemahGeminiPayload(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const hangul = typeof raw.hangul === "string" ? raw.hangul.trim() : "";
+  if (!hangul) return null;
+
+  const correctedInput = (typeof raw.correctedInput === "string" && raw.correctedInput.trim())
+    ? raw.correctedInput.trim()
+    : null;
+  const collocationNote = (typeof raw.collocationNote === "string" && raw.collocationNote.trim())
+    ? raw.collocationNote.trim()
+    : null;
+
+  const tokens = Array.isArray(raw.tokens)
+    ? raw.tokens
+        .filter(t => t && typeof t.text === "string" && t.text.trim())
+        .map(t => ({
+          text: String(t.text).trim(),
+          groupId: Number.isInteger(t.groupId) ? t.groupId : 0,
+          isNeutral: Boolean(t.isNeutral),
+          lemma: String(t.lemma || t.text).trim(),
+          meaning: String(t.meaning || "").trim(),
+          role: String(t.role || "core").trim(),
+          spaceAfter: Boolean(t.spaceAfter)
+        }))
+    : [];
+
+  const translations = Array.isArray(raw.translations)
+    ? raw.translations
+        .filter(t => t && typeof t.text === "string" && t.text.trim())
+        .map(t => ({
+          text: String(t.text).trim(),
+          groupId: Number.isInteger(t.groupId) ? t.groupId : 0,
+          isNeutral: Boolean(t.isNeutral)
+        }))
+    : [];
+
+  const vocab = Array.isArray(raw.vocab)
+    ? raw.vocab
+        .filter(v => v && typeof v.lemma === "string" && v.lemma.trim() && typeof v.meaning === "string" && v.meaning.trim())
+        .map(v => ({
+          lemma: String(v.lemma).trim(),
+          meaning: String(v.meaning).trim(),
+          note: String(v.note || "").trim()
+        }))
+    : [];
+
+  const grammar = Array.isArray(raw.grammar)
+    ? raw.grammar
+        .filter(g => g && typeof g.pattern === "string" && g.pattern.trim())
+        .map(g => ({
+          bab: Number.isInteger(g.bab) ? g.bab : null,
+          pattern: String(g.pattern).trim(),
+          formula: String(g.formula || "").trim(),
+          explanation: String(g.explanation || "").trim()
+        }))
+    : [];
+
+  return { hangul, correctedInput, collocationNote, tokens, translations, vocab, grammar };
+}
+
+async function callJemahGasTranslate({ text, direction = "id2kr", politeness = "haeyo", fetchImpl = null } = {}) {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    const err = new Error("OFFLINE");
+    err.code = "OFFLINE";
+    throw err;
+  }
+  const gasUrl = getEffectiveJemahGasUrl();
+  if (!gasUrl) {
+    const err = new Error("NO_GAS_URL");
+    err.code = "NO_GAS_URL";
+    throw err;
+  }
+  const cleanText = String(text || "").trim();
+  if (!cleanText) {
+    const err = new Error("EMPTY_TEXT");
+    err.code = "EMPTY_TEXT";
+    throw err;
+  }
+  if (cleanText.length > JEMAH_MAX_INPUT_LEN) {
+    const err = new Error("INPUT_TOO_LONG");
+    err.code = "INPUT_TOO_LONG";
+    throw err;
+  }
+
+  const cfg = loadJemahAiConfig();
+  const payload = {
+    action: "jemah_translate",
+    text: cleanText,
+    direction: direction === "kr2id" ? "kr2id" : "id2kr",
+    politeness: politeness === "hapsyo" ? "hapsyo" : "haeyo",
+    secret: cfg.secret || ""
+  };
+
+  const doFetch = fetchImpl || fetch;
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), JEMAH_GAS_TIMEOUT_MS) : null;
+
+  try {
+    const resp = await doFetch(gasUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload),
+      signal: controller ? controller.signal : undefined
+    });
+    if (resp.status === 429) {
+      const err = new Error("RATE_LIMIT");
+      err.code = "RATE_LIMIT";
+      throw err;
+    }
+    if (!resp.ok) {
+      const err = new Error("HTTP_" + resp.status);
+      err.code = resp.status >= 500 ? "UPSTREAM_ERROR" : "HTTP_ERROR";
+      throw err;
+    }
+    const json = await resp.json();
+    if (!json || !json.ok) {
+      const err = new Error((json && json.error) || "GAS_ERROR");
+      err.code = (json && json.code) || "GAS_ERROR";
+      throw err;
+    }
+    const validated = validateJemahGeminiPayload(json.data);
+    if (!validated) {
+      const err = new Error("INVALID_SCHEMA");
+      err.code = "INVALID_SCHEMA";
+      throw err;
+    }
+    return { data: validated, model: json.model || "gemini" };
+  } catch (err) {
+    if (err && err.name === "AbortError") {
+      const te = new Error("TIMEOUT");
+      te.code = "TIMEOUT";
+      throw te;
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function renderJemahAiInfoBanner(aiData) {
+  const box = document.getElementById("transletAiInfoBox");
+  const corrEl = document.getElementById("transletAiCorrectedText");
+  const noteEl = document.getElementById("transletAiCollocationNote");
+  if (!box) return;
+  const hasCorr = Boolean(aiData && aiData.correctedInput);
+  const hasNote = Boolean(aiData && aiData.collocationNote);
+  if (!hasCorr && !hasNote) {
+    box.hidden = true;
+    if (corrEl) { corrEl.textContent = ""; corrEl.hidden = true; }
+    if (noteEl) { noteEl.textContent = ""; noteEl.hidden = true; }
+    return;
+  }
+  // XSS-safe: strictly textContent
+  if (corrEl) {
+    corrEl.textContent = hasCorr ? ("Dipahami sebagai: " + aiData.correctedInput) : "";
+    corrEl.hidden = !hasCorr;
+  }
+  if (noteEl) {
+    noteEl.textContent = hasNote ? ("Catatan AI: " + aiData.collocationNote) : "";
+    noteEl.hidden = !hasNote;
+  }
+  box.hidden = false;
+}
+
 async function translateJemahText(rawText, sourceLang, targetLang) {
   const text = String(rawText || "").trim();
   if (!text) return "";
@@ -10114,6 +10596,8 @@ async function translateJemahText(rawText, sourceLang, targetLang) {
 
   if (!pill) return;
   updateTransletBadge();
+  syncTransletFormActions();
+  if (typeof syncAppModeState === "function") syncAppModeState(state.mode || "flashcard");
 
   if (popClose) popClose.addEventListener("click", hideJemahGlossPopover);
   document.addEventListener("click", (e) => {
@@ -10159,7 +10643,75 @@ async function translateJemahText(rawText, sourceLang, targetLang) {
     }, 650);
   }
 
+  const politeSel = document.getElementById("transletPolitenessSelect");
+  const aiSettingsBtn = document.getElementById("jemahAiSettingsBtn");
+  const aiConfigPanel = document.getElementById("jemahAiConfigPanel");
+  const gasUrlInput = document.getElementById("jemahGasUrlInput");
+  const gasSecretInput = document.getElementById("jemahGasSecretInput");
+  const gasSaveBtn = document.getElementById("jemahGasSaveBtn");
+  const aiStatusNote = document.getElementById("jemahAiStatusNote");
+
+  const initAiCfg = loadJemahAiConfig();
+  if (politeSel) {
+    politeSel.value = initAiCfg.politeness || "haeyo";
+    politeSel.addEventListener("change", () => {
+      const curr = loadJemahAiConfig();
+      curr.politeness = politeSel.value === "hapsyo" ? "hapsyo" : "haeyo";
+      saveJemahAiConfig(curr);
+    });
+  }
+  if (gasUrlInput) gasUrlInput.value = initAiCfg.gasUrl || "";
+  if (gasSecretInput) gasSecretInput.value = initAiCfg.secret || "";
+  if (aiSettingsBtn && aiConfigPanel) {
+    aiSettingsBtn.addEventListener("click", () => {
+      const willOpen = aiConfigPanel.hidden;
+      aiConfigPanel.hidden = !willOpen;
+      aiSettingsBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+    });
+  }
+  if (gasSaveBtn) {
+    gasSaveBtn.addEventListener("click", () => {
+      const saved = saveJemahAiConfig({
+        gasUrl: gasUrlInput ? gasUrlInput.value : "",
+        secret: gasSecretInput ? gasSecretInput.value : "",
+        politeness: politeSel ? politeSel.value : "haeyo"
+      });
+      if (aiStatusNote) {
+        aiStatusNote.textContent = saved.gasUrl
+          ? "Pengaturan Proxy GAS Jemah tersimpan di perangkat ini."
+          : "URL dikosongkan — otomatis memakai URL Cloud Sync bila aktif.";
+      }
+      showToast("Pengaturan Proxy AI Jemah tersimpan.");
+    });
+  }
+
+  function applyStructuredGeminiResult(aiData, isIdToKr) {
+    _jemahActiveDraftAi = aiData;
+    if (aiData.vocab && aiData.vocab.length) {
+      const entries = {};
+      aiData.vocab.forEach(v => {
+        if (v.lemma && v.meaning) entries[v.lemma] = v.meaning;
+      });
+      mergeJemahGlossCache(entries, true);
+    }
+    if (isIdToKr) {
+      if (krInput) krInput.value = aiData.hangul;
+      if (idInput && aiData.correctedInput) {
+        // Keep user draft intact; show "Dipahami sebagai: ..." non-destructively in info box
+      }
+    } else {
+      const idJoined = (aiData.translations && aiData.translations.length)
+        ? aiData.translations.map(t => t.text).join(" ")
+        : "";
+      if (idInput && idJoined) idInput.value = normalizeIndonesianRegisterFromKorean(aiData.hangul, idJoined);
+    }
+    transletDraftOverrides = { kr: {}, id: {} };
+    renderJemahAiInfoBanner(aiData);
+    renderTransletLivePreview();
+  }
+
   async function runAutoTranslate(direction) {
+    if (_jemahTranslateInFlight) return;
     const isIdToKr = direction === "id2kr";
     const srcInput = isIdToKr ? idInput : krInput;
     const dstInput = isIdToKr ? krInput : idInput;
@@ -10170,6 +10722,21 @@ async function translateJemahText(rawText, sourceLang, targetLang) {
       if (srcInput) srcInput.focus();
       return;
     }
+    if (srcText.length > JEMAH_MAX_INPUT_LEN) {
+      showToast("Maksimal " + JEMAH_MAX_INPUT_LEN + " karakter per kalimat.");
+      return;
+    }
+
+    const politeness = politeSel ? politeSel.value : (loadJemahAiConfig().politeness || "haeyo");
+    const cacheKey = _aiCacheKey(direction, politeness, srcText);
+    const aiCache = loadJemahAiCache();
+    if (aiCache[cacheKey] && aiCache[cacheKey].data) {
+      applyStructuredGeminiResult(aiCache[cacheKey].data, isIdToKr);
+      showToast("Dimuat instan dari cache AI lokal (siap offline).");
+      return;
+    }
+
+    _jemahTranslateInFlight = true;
     const labelSpan = btn ? btn.querySelector("span") : null;
     const origLabel = labelSpan ? labelSpan.textContent : "";
     const loadingBar = document.getElementById("transletLoadingBar");
@@ -10177,27 +10744,62 @@ async function translateJemahText(rawText, sourceLang, targetLang) {
     if (btn) btn.disabled = true;
     if (labelSpan) labelSpan.textContent = "Memproses...";
     if (loadingTxt) {
-      loadingTxt.textContent = isIdToKr
-        ? "Menerjemahkan ke Bahasa Korea sopan (EPS-TOPIK) & melengkapi kosakata baku..."
-        : "Menerjemahkan ke Bahasa Indonesia & menyelaraskan warna kata...";
+      loadingTxt.textContent = getEffectiveJemahGasUrl()
+        ? "Memproses via Gemini AI (Proxy GAS) & melengkapi kosakata baku..."
+        : (isIdToKr
+          ? "Menerjemahkan ke Bahasa Korea sopan (EPS-TOPIK) & melengkapi kosakata baku..."
+          : "Menerjemahkan ke Bahasa Indonesia & menyelaraskan warna kata...");
     }
     if (loadingBar) loadingBar.hidden = false;
+
     try {
+      // 1. Primary path: Gemini API via GAS Proxy (zero exposed API key)
+      if (getEffectiveJemahGasUrl()) {
+        try {
+          const gasRes = await callJemahGasTranslate({ text: srcText, direction, politeness });
+          saveJemahAiCacheEntry(cacheKey, gasRes.data);
+          applyStructuredGeminiResult(gasRes.data, isIdToKr);
+          showToast("Terjemahan Gemini AI & Kosakata Baku siap!");
+          return;
+        } catch (gasErr) {
+          const code = (gasErr && gasErr.code) || "";
+          if (code === "RATE_LIMIT") {
+            showToast("Limit Gemini API tercapai (429) — beralih ke mode cadangan.");
+          } else if (code === "TIMEOUT") {
+            showToast("Proxy AI timeout — beralih ke mode cadangan.");
+          } else if (code === "OFFLINE") {
+            showToast("Offline — tidak bisa menghubungi Proxy AI.");
+            throw gasErr;
+          } else {
+            showToast("Proxy AI sedang sibuk — beralih ke mode cadangan.");
+          }
+        }
+      }
+
+      // 2. Resilient fallback: browser translator + Extra-Content Guard (preserves user draft)
+      _jemahActiveDraftAi = null;
+      renderJemahAiInfoBanner(null);
       let result = await translateJemahText(srcText, isIdToKr ? "id" : "ko", isIdToKr ? "ko" : "id");
-      if (isIdToKr) result = normalizeToEpsPoliteKorean(result);
+      if (isIdToKr) {
+        result = normalizeToEpsPoliteKorean(result);
+      } else {
+        await resolveMissingJemahGlosses(srcText);
+        result = enforceJemahIdTranslationIntegrity(srcText, result);
+      }
       if (dstInput) dstInput.value = result;
       transletDraftOverrides = { kr: {}, id: {} };
       const krNow = (krInput ? krInput.value : "").trim();
       if (krNow) await resolveMissingJemahGlosses(krNow);
       renderTransletLivePreview();
-      showToast(isIdToKr ? "Terjemahan Korea sopan (EPS-TOPIK) & kosakata baku siap!" : "Terjemahan Indonesia berhasil diisi.");
+      showToast(isIdToKr ? "Terjemahan mode cadangan & kosakata baku siap." : "Terjemahan Indonesia (mode cadangan) siap.");
     } catch (err) {
-      if (err && err.message === "OFFLINE") {
-        showToast("Terjemahan otomatis butuh koneksi internet.");
+      if (err && (err.message === "OFFLINE" || err.code === "OFFLINE")) {
+        showToast("Sedang offline — isi manual atau gunakan kalimat yang sudah di-cache.");
       } else {
-        showToast("Gagal menerjemahkan saat ini. Cek koneksi internet lalu coba lagi.");
+        showToast("Gagal menerjemahkan saat ini. Draft Anda tetap aman; coba lagi nanti.");
       }
     } finally {
+      _jemahTranslateInFlight = false;
       if (btn) btn.disabled = false;
       if (labelSpan) labelSpan.textContent = origLabel;
       if (loadingBar) loadingBar.hidden = true;
@@ -10206,6 +10808,9 @@ async function translateJemahText(rawText, sourceLang, targetLang) {
 
   if (autoIdToKrBtn) autoIdToKrBtn.addEventListener("click", () => runAutoTranslate("id2kr"));
   if (autoKrToIdBtn) autoKrToIdBtn.addEventListener("click", () => runAutoTranslate("kr2id"));
+  if (tagInput) {
+    tagInput.addEventListener("input", syncTransletFormActions);
+  }
   if (idInput) {
     idInput.addEventListener("input", renderTransletLivePreview);
     idInput.addEventListener("keydown", (e) => {
@@ -10301,6 +10906,11 @@ async function translateJemahText(rawText, sourceLang, targetLang) {
       if (!idText) {
         showToast("Terjemahan Bahasa Indonesia wajib diisi.");
         if (idInput) idInput.focus();
+        return;
+      }
+      const actState = syncTransletFormActions();
+      if (actState.saveDisabled) {
+        showToast("Belum ada perubahan untuk disimpan.");
         return;
       }
 
@@ -10406,13 +11016,17 @@ async function translateJemahText(rawText, sourceLang, targetLang) {
         hideJemahGlossPopover();
         transletEditingId = item.id;
         transletDraftOverrides = _normalizeOverrides(item.overrides);
+        transletEditingSnapshot = {
+          kr: String(item.kr || "").trim(),
+          idText: String(item.idText || "").trim(),
+          tag: String(item.tag || "").trim(),
+          overridesJson: _serializeOverridesForCompare(transletDraftOverrides)
+        };
         if (krInput) krInput.value = item.kr || "";
         if (idInput) idInput.value = item.idText || "";
         if (tagInput) tagInput.value = item.tag || "";
         const heading = document.getElementById("transletFormHeading");
         if (heading) heading.textContent = "Edit Kalimat Tersimpan";
-        if (saveBtn) saveBtn.textContent = "Simpan Perubahan";
-        if (cancelBtn) cancelBtn.hidden = false;
         renderTransletLivePreview();
         if (krInput) {
           krInput.scrollIntoView({ behavior: "smooth", block: "center" });
